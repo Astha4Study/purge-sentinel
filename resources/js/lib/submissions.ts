@@ -41,22 +41,39 @@ export const parseLinks = (text: string) =>
         .map((line) => line.trim())
         .filter(Boolean);
 
-// parseLinksFile reads a .txt or .csv upload. CSV rows may be quoted, so a
-// line like `https://a.com,"label"` still resolves to the URL in the first
-// column.
+// parseLinksFile reads a .txt or .csv upload. For CSV, it takes only the first
+// column (the link/domain) of each row, ignores the column header, and strips
+// surrounding quotes.
 export const parseLinksFile = (name: string, text: string) => {
-    const isCsv = name.toLowerCase().endsWith('.csv');
-    const lines = parseLinks(text);
+    if (!name.toLowerCase().endsWith('.csv')) return parseLinks(text);
 
-    if (!isCsv) return lines;
-
-    return lines.map((line) => {
-        const comma = line.indexOf(',');
-        const first = comma >= 0 ? line.slice(0, comma) : line;
-
-        return first.replace(/^"|"$/g, '').trim();
-    });
+    return text.split(/\r?\n/).map(firstCsvField).filter(isLinkField);
 };
+
+// firstCsvField returns the first comma-separated field, honouring quoted
+// fields so a value like `"a,b.com"` stays intact.
+function firstCsvField(line: string): string {
+    let field = '';
+    let inQuotes = false;
+
+    for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '"') {
+            inQuotes = !inQuotes;
+            continue;
+        }
+        if (ch === ',' && !inQuotes) break;
+        field += ch;
+    }
+
+    return field.trim();
+}
+
+// isLinkField keeps rows that hold a plausible link: a domain or URL with a
+// dot, which also drops the "domain" column header.
+function isLinkField(field: string): boolean {
+    return field.length > 0 && field.includes('.');
+}
 
 export async function sendSubmission(curl: string, url: string, single: boolean): Promise<LogEntry> {
     try {

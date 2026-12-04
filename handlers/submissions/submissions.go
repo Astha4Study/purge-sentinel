@@ -52,12 +52,14 @@ func Store(r *web.Request) *web.Response {
 
 	status, body, err := runCurl(ctx, form.Curl, form.URL)
 	if err != nil {
-		return web.JSON(Result{Output: strings.TrimSpace(err.Error() + " " + body), Note: explain(status, body, err)}).
-			WithStatus(http.StatusBadGateway)
+		return web.JSON(Result{
+			Output: asciiSafe(strings.TrimSpace(err.Error() + " " + body)),
+			Note:   asciiSafe(explain(status, body, err)),
+		}).WithStatus(http.StatusBadGateway)
 	}
 
 	if status < 200 || status > 399 {
-		return web.JSON(Result{Output: summarize(status, body), Note: explain(status, body, nil)}).
+		return web.JSON(Result{Output: asciiSafe(summarize(status, body)), Note: asciiSafe(explain(status, body, nil))}).
 			WithStatus(http.StatusBadGateway)
 	}
 
@@ -65,12 +67,12 @@ func Store(r *web.Request) *web.Response {
 	// status alone cannot be trusted.
 	if isErrorPage(body) {
 		return web.JSON(Result{
-			Output: fmt.Sprintf("HTTP %d - ditolak server: %s", status, plainText(body)),
-			Note:   explain(status, body, nil),
+			Output: asciiSafe(fmt.Sprintf("HTTP %d - ditolak server: %s", status, plainText(body))),
+			Note:   asciiSafe(explain(status, body, nil)),
 		}).WithStatus(http.StatusBadGateway)
 	}
 
-	return web.JSON(Result{OK: true, Output: summarize(status, body)})
+	return web.JSON(Result{OK: true, Output: asciiSafe(summarize(status, body))})
 }
 
 // blockedOptions stop a pasted curl command from reading or writing files on
@@ -409,6 +411,39 @@ func parseCurl(command string) []string {
 	}
 
 	return args
+}
+
+// asciiSafe replaces non-ASCII runes so no downstream tool can panic while
+// cutting the string at a byte boundary. Common punctuation maps to ASCII;
+// everything else becomes "?".
+func asciiSafe(s string) string {
+	var out strings.Builder
+	for _, r := range s {
+		switch r {
+		case '→':
+			out.WriteString("->")
+		case '←':
+			out.WriteString("<-")
+		case '…':
+			out.WriteString("...")
+		case '·', '•':
+			out.WriteString("-")
+		case '–', '—':
+			out.WriteString("-")
+		case '“', '”', '‘', '’', '`':
+			out.WriteByte('"')
+		case '™', '®', '©':
+			out.WriteByte('/')
+		default:
+			if r < 128 {
+				out.WriteRune(r)
+			} else {
+				out.WriteByte('?')
+			}
+		}
+	}
+
+	return out.String()
 }
 
 // truncate cuts s to at most n bytes without splitting a UTF-8 rune. The "..."

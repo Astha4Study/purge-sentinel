@@ -115,6 +115,15 @@ func TestTargetURLFindsTheFirstHTTPURL(t *testing.T) {
 	}
 }
 
+func TestAsciiSafeMapsPunctuation(t *testing.T) {
+	if got := asciiSafe("a → b · c … d"); got != "a -> b - c ... d" {
+		t.Fatalf("asciiSafe() = %q", got)
+	}
+	if got := asciiSafe("judul → dengan panah"); strings.Contains(got, "→") || !utf8.ValidString(got) {
+		t.Fatalf("asciiSafe() = %q is not ASCII or invalid", got)
+	}
+}
+
 func TestTruncateDoesNotSplitUTF8(t *testing.T) {
 	arrow := "judul → dengan panah"
 	got := truncate(arrow, 8)
